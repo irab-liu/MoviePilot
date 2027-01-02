@@ -19,18 +19,24 @@ class DoubanScraper:
     _force_nfo = False
     _force_img = False
 
-    def get_metadata_nfo(self, mediainfo: MediaInfo, season: Optional[int] = None) -> Optional[str]:
+    def get_metadata_nfo(
+            self, mediainfo: MediaInfo, season: Optional[int] = None,
+            episode: Optional[int] = None,
+    ) -> Optional[str]:
         """
-        生成电影、整剧或季级别的 NFO XML。
+        生成电影、整剧、季或单集级别的 NFO XML。
 
         :param mediainfo: 包含豆瓣简介、演职员和评分的媒体对象
-        :param season: 季号；非电影且提供季号时生成季文档
+        :param season: 季号；非电影且只提供季号时生成季文档
+        :param episode: 集号；非电影且与季号同时提供时生成单集文档
         :return: 包含 UTF-8 编码声明的 XML 文本；无法生成时返回 None
         """
         if mediainfo.type == MediaType.MOVIE:
             doc = self.__gen_movie_nfo_file(mediainfo=mediainfo)
         else:
-            if season is not None:
+            if season is not None and episode is not None:
+                doc = self.__gen_tv_episode_nfo_file(mediainfo=mediainfo, season=season, episode=episode)
+            elif season is not None:
                 doc = self.__gen_tv_season_nfo_file(mediainfo=mediainfo, season=season)
             else:
                 doc = self.__gen_tv_nfo_file(mediainfo=mediainfo)
@@ -136,5 +142,27 @@ class DoubanScraper:
         DomUtils.add_node(doc, root, "releasedate", mediainfo.release_date or "")
         DomUtils.add_node(doc, root, "year", mediainfo.release_date[:4] if mediainfo.release_date else "")
         DomUtils.add_node(doc, root, "seasonnumber", str(season))
+
+        return doc
+
+    @staticmethod
+    def __gen_tv_episode_nfo_file(mediainfo: MediaInfo,
+                                  season: int, episode: int) -> minidom.Document:
+        """
+        生成电视剧单集的NFO描述文件。
+
+        豆瓣不提供分集标题和剧情，这里不写入整剧的简介、演职员和评分，避免媒体服务器将其识别为单集信息。
+
+        :param mediainfo: 媒体信息
+        :param season: 季号
+        :param episode: 集号
+        :return: 单集 NFO 文档对象
+        """
+        doc = minidom.Document()
+        root = DomUtils.add_node(doc, doc, "episodedetails")
+        DomUtils.add_node(doc, root, "title", "第 %s 集" % episode)
+        DomUtils.add_node(doc, root, "showtitle", mediainfo.title or "")
+        DomUtils.add_node(doc, root, "season", str(season))
+        DomUtils.add_node(doc, root, "episode", str(episode))
 
         return doc

@@ -11,6 +11,7 @@ import pytest
 from app.domain.context import MediaInfo
 from app.domain.meta.metabase import MetaBase
 from app.domain.scraper import MediaScraperHelper
+from app.modules.douban import DoubanModule
 from app.modules.douban.scraper import DoubanScraper
 from app.modules.themoviedb.scraper import TmdbScraper
 from app.runtime.extensions.module.contracts import diagnose_module_result
@@ -65,3 +66,37 @@ def test_shared_tv_nfo_returns_text_for_each_shape(
     document = ET.fromstring(nfo)
     assert document.tag == expected_root
     assert document.findtext("title") == "测试剧集"
+
+
+@pytest.mark.parametrize(
+    ("season", "episode", "expected"),
+    (
+        (None, None, {"tag": "tvshow", "title": "测试剧集", "season": "-1", "episode": "-1", "plot": "整季简介"}),
+        (1, None, {"tag": "season", "title": "季 1", "seasonnumber": "1", "plot": "整季简介"}),
+        (1, 2, {"tag": "episodedetails", "title": "第 2 集", "showtitle": "测试剧集", "season": "1", "episode": "2"}),
+        (0, 1, {"tag": "episodedetails", "title": "第 1 集", "showtitle": "测试剧集", "season": "0", "episode": "1"}),
+        (1, 0, {"tag": "episodedetails", "title": "第 0 集", "showtitle": "测试剧集", "season": "1", "episode": "0"}),
+    ),
+)
+def test_douban_module_tv_nfo_matches_requested_level(
+    season: Optional[int], episode: Optional[int], expected: dict[str, str]
+) -> None:
+    """
+    豆瓣模块应按季集参数生成对应级别的文档，单集文档不得写入整季标题和简介。
+
+    :param season: 目标季号，为空时生成整剧文档
+    :param episode: 目标集号，为空时生成季或整剧文档
+    :param expected: 根节点名称，以及需要逐一匹配的子节点文本
+    """
+    module = DoubanModule()
+    module.scraper = DoubanScraper()
+    mediainfo = MediaInfo(type=MediaType.TV, title="测试剧集", overview="整季简介", scrape_source="douban")
+
+    nfo = module.metadata_nfo(mediainfo=mediainfo, meta=Mock(spec=MetaBase), season=season, episode=episode)
+
+    assert nfo is not None
+    assert diagnose_module_result("metadata_nfo", nfo) == ()
+    document = ET.fromstring(nfo)
+    nodes = {"title", "showtitle", "season", "episode", "seasonnumber", "plot"}
+    actual = {node.tag: node.text for node in document if node.tag in nodes}
+    assert {"tag": document.tag, **actual} == expected

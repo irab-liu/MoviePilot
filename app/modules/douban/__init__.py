@@ -1917,6 +1917,7 @@ class DoubanModule(MediaAuxiliaryProviderMixin, _ModuleBase):
 
     def metadata_nfo(
             self, mediainfo: MediaInfo, season: Optional[int] = None,
+            episode: Optional[int] = None,
             **kwargs: Any,
     ) -> Optional[str]:
         """
@@ -1924,12 +1925,13 @@ class DoubanModule(MediaAuxiliaryProviderMixin, _ModuleBase):
 
         :param mediainfo: 已识别媒体信息，可带自定义刮削来源
         :param season: 目标季号；None 表示整剧，0 可表示特别篇
+        :param episode: 目标集号；与季号同时提供时生成单集文档
         :param kwargs: 兼容统一模块入口的扩展参数；按识别入口需要转交，刮削入口当前忽略
         :return: 包含 UTF-8 编码声明的 NFO XML 文本；未选择豆瓣刮削时返回 None
         """
         if (mediainfo.scrape_source or get_runtime_setting('SCRAP_SOURCE')) != "douban":
             return None
-        return self._require_scraper().get_metadata_nfo(mediainfo=mediainfo, season=season)
+        return self._require_scraper().get_metadata_nfo(mediainfo=mediainfo, season=season, episode=episode)
 
     def metadata_img(
             self, mediainfo: MediaInfo, season: Optional[int] = None,
