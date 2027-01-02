@@ -1905,6 +1905,8 @@ class MessageQueueManager(metaclass=SingletonClass):
     ) -> None:
         """
         调用一条消息携带的发送回调；未显式要求抛错时隔离渠道异常。
+
+        发送日志仅记录渠道、最多 80 字符的标题和正文长度，避免输出完整消息及附件。
         """
         observer = kwargs.pop("_notification_observer", None)
         message = kwargs.get("message")
@@ -1920,7 +1922,13 @@ class MessageQueueManager(metaclass=SingletonClass):
                 if service is None:
                     raise PermissionError("渠道授权服务不可用")
                 message = kwargs["message"] = service.revalidate_task_result(message)
-            logger.info(f"发送消息：{kwargs}")
+            if isinstance(message, Message):
+                logger.info(
+                    f"发送消息：渠道={message.channel.value if message.channel else '全部'}，"
+                    f"标题={(message.title or '')[:80]!r}，正文长度={len(message.text or '')}"
+                )
+            else:
+                logger.info("发送消息")
             deliveries = message.collect_delivery_results() if isinstance(message, Message) else []
             try:
                 result = send_callback(*args, **kwargs)

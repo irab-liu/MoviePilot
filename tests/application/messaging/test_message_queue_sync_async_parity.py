@@ -4,11 +4,14 @@
 
 import asyncio
 import queue
+from typing import Optional
 from unittest.mock import Mock, call
 
 import pytest
 
 from app.application.messaging.message import MessageQueueManager
+from app.schemas.message import Message
+from app.schemas.types import NotificationChannel
 
 
 @pytest.fixture
@@ -117,6 +120,53 @@ def test_immediate_delivery_matches_between_sync_and_async(
         call("payload", token=1),
     ]
     assert message_queue.queue.empty()
+
+
+@pytest.mark.parametrize("title", [None, "短标题", "标题\n" * 1000])
+@pytest.mark.parametrize("channel", [None, NotificationChannel.Telegram])
+def test_delivery_log_summarizes_message_without_changing_payload(
+    monkeypatch: pytest.MonkeyPatch,
+    title: Optional[str],
+    channel: Optional[NotificationChannel],
+) -> None:
+    """
+    发送日志应限制标题长度并省略正文及附加参数，同时完整传递原消息。
+    """
+    log_info = Mock()
+    monkeypatch.setattr("app.application.messaging.message.logger.info", log_info)
+    callback = Mock()
+    message = Message(channel=channel, title=title, text="长正文" * 10000)
+    extra = {"attachment": "附件数据" * 10000}
+
+    MessageQueueManager._send_with_callback(callback, message=message, extra=extra)
+
+    callback.assert_called_once_with(message=message, extra=extra)
+    log_info.assert_called_once()
+    log_line = log_info.call_args.args[0]
+    assert "正文长度=30000" in log_line
+    assert (channel.value if channel else "全部") in log_line
+    assert repr((title or "")[:80]) in log_line
+    assert len(log_line) < 300
+    assert "\n" not in log_line
+    assert "长正文" not in log_line
+    assert "附件数据" not in log_line
+
+
+def test_custom_delivery_log_omits_arbitrary_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    非标准消息回调仅记录发送动作，避免输出任意大对象。
+    """
+    log_info = Mock()
+    monkeypatch.setattr("app.application.messaging.message.logger.info", log_info)
+    callback = Mock()
+    payload = {"text": "自定义正文" * 10000}
+
+    MessageQueueManager._send_with_callback(callback, message=payload)
+
+    callback.assert_called_once_with(message=payload)
+    log_info.assert_called_once_with("发送消息")
 
 
 def test_explicit_immediate_delivery_matches_between_sync_and_async(
