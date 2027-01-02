@@ -6,7 +6,6 @@ from typing import Any, List, Optional, Sequence
 
 from fastapi import Depends, HTTPException
 
-from app.adapters.web.security.access import verify_token
 from app.api.dependencies.auth import (
     get_current_active_superuser_async,
     require_operation_token,
@@ -110,7 +109,8 @@ async def clear_tmdb_recognition_cache(
     "/seasons/{tmdbid}", summary="TMDB所有季", response_model=List[_SchemaTmdbSeason]
 )
 async def tmdb_seasons(
-    tmdbid: int, _: _SchemaTokenPayload = Depends(verify_token),
+    tmdbid: int,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.seasons")),
     page: CompatiblePageParam = None,
     count: CompatibleCountParam = None,
 ) -> Any:
@@ -133,7 +133,7 @@ async def tmdb_similar(
     type_name: str,
     page: int = 1,
     count: int = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据TMDBID查询类似电影/电视剧，type_name: 电影/movie、电视剧/tv
@@ -165,7 +165,7 @@ async def tmdb_recommend(
     type_name: str,
     page: int = 1,
     count: int = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据TMDBID查询推荐电影/电视剧，type_name: 电影/movie、电视剧/tv
@@ -196,7 +196,7 @@ async def tmdb_collection(
     collection_id: int,
     page: Optional[int] = 1,
     count: Optional[int] = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据合集ID查询合集详情
@@ -220,7 +220,7 @@ async def tmdb_credits(
     tmdbid: int,
     type_name: str,
     page: Optional[int] = 1,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据TMDBID查询演员阵容，type_name: 电影/movie、电视剧/tv
@@ -244,7 +244,8 @@ async def tmdb_credits(
     "/person/{person_id}", summary="人物详情", response_model=_SchemaMediaPerson
 )
 async def tmdb_person(
-    person_id: int, _: _SchemaTokenPayload = Depends(verify_token)
+    person_id: int,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据人物ID查询人物详情
@@ -260,7 +261,7 @@ async def tmdb_person(
 async def tmdb_person_credits(
     person_id: int,
     page: Optional[int] = 1,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.person.credits")),
 ) -> Any:
     """
     根据人物ID查询人物参演作品

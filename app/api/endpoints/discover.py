@@ -6,7 +6,7 @@ from typing import Any, List, Optional
 
 from fastapi import Depends
 
-from app.adapters.web.security.access import verify_token
+from app.api.dependencies.auth import require_operation_token
 from app.api.response import (
     CompatibleCountParam,
     CompatiblePageParam,
@@ -30,7 +30,11 @@ router = ResponseAPIRouter()
     summary="获取探索数据源",
     response_model=List[_SchemaDiscoverMediaSource],
 )
-def source(_: _SchemaTokenPayload = Depends(verify_token), page: CompatiblePageParam = None, count: CompatibleCountParam = None) -> Any:
+def source(
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
+    page: CompatiblePageParam = None,
+    count: CompatibleCountParam = None,
+) -> Any:
     """
     获取探索数据源
     """
@@ -53,7 +57,7 @@ async def bangumi(
     year: Optional[str] = None,
     page: Optional[int] = 1,
     count: Optional[int] = 30,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> Any:
     """
     探索Bangumi
@@ -74,7 +78,7 @@ async def douban_movies(
     tags: Optional[str] = "",
     page: Optional[int] = 1,
     count: Optional[int] = 30,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> Any:
     """
     浏览豆瓣电影信息
@@ -93,7 +97,7 @@ async def douban_tvs(
     tags: Optional[str] = "",
     page: Optional[int] = 1,
     count: Optional[int] = 30,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> Any:
     """
     浏览豆瓣剧集信息
@@ -117,7 +121,7 @@ async def tmdb_movies(
     vote_count: Optional[int] = 0,
     release_date: Optional[str] = "",
     page: Optional[int] = 1,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> Any:
     """
     浏览TMDB电影信息
@@ -148,7 +152,7 @@ async def tmdb_tvs(
     vote_count: Optional[int] = 0,
     release_date: Optional[str] = "",
     page: Optional[int] = 1,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> Any:
     """
     浏览TMDB剧集信息

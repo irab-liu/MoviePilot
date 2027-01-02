@@ -6,7 +6,7 @@ from typing import Any, List, Optional
 
 from fastapi import Depends
 
-from app.adapters.web.security.access import verify_token
+from app.api.dependencies.auth import require_operation_token
 from app.api.response import ResponseAPIRouter
 from app.chain.bangumi import BangumiChain
 from app.domain.context import MediaInfo
@@ -26,7 +26,7 @@ async def bangumi_credits(
     bangumiid: int,
     page: Optional[int] = 1,
     count: Optional[int] = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     查询Bangumi演职员表
@@ -48,7 +48,7 @@ async def bangumi_recommend(
     bangumiid: int,
     page: Optional[int] = 1,
     count: Optional[int] = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     查询Bangumi推荐
@@ -68,7 +68,8 @@ async def bangumi_recommend(
     "/person/{person_id}", summary="人物详情", response_model=_SchemaMediaPerson
 )
 async def bangumi_person(
-    person_id: int, _: _SchemaTokenPayload = Depends(verify_token)
+    person_id: int,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据人物ID查询人物详情
@@ -85,7 +86,7 @@ async def bangumi_person_credits(
     person_id: int,
     page: Optional[int] = 1,
     count: Optional[int] = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.person.credits")),
 ) -> Any:
     """
     根据人物ID查询人物参演作品
@@ -103,7 +104,8 @@ async def bangumi_person_credits(
 
 @router.get("/{bangumiid}", summary="查询Bangumi详情", response_model=_SchemaMediaInfo)
 async def bangumi_info(
-    bangumiid: int, _: _SchemaTokenPayload = Depends(verify_token)
+    bangumiid: int,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     查询Bangumi详情

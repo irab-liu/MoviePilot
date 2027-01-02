@@ -25,7 +25,11 @@ from app.api.deps import (
     get_current_active_user_async,
 )
 from app.api.endpoints import agent as agent_endpoint
+from app.api.endpoints import anilist as anilist_endpoint
+from app.api.endpoints import bangumi as bangumi_endpoint
 from app.api.endpoints import dashboard as dashboard_endpoint
+from app.api.endpoints import discover as discover_endpoint
+from app.api.endpoints import douban as douban_endpoint
 from app.api.endpoints import download as download_endpoint
 from app.api.endpoints import github as github_endpoint
 from app.api.endpoints import history as history_endpoint
@@ -41,6 +45,7 @@ from app.api.endpoints import site as site_endpoint
 from app.api.endpoints import storage as storage_endpoint
 from app.api.endpoints import subscribe as subscribe_endpoint
 from app.api.endpoints import system as system_endpoint
+from app.api.endpoints import tmdb as tmdb_endpoint
 from app.api.endpoints import transfer as transfer_endpoint
 from app.api.endpoints import user as user_endpoint
 from app.application.security.token import decode_access_token
@@ -870,6 +875,171 @@ def test_recommend_endpoints_use_web_operation_permission(route):
 
     user.is_superuser = True
     assert check(token, service) is token
+
+
+@pytest.mark.parametrize("route", discover_endpoint.router.routes, ids=lambda route: route.path)
+def test_discover_endpoints_require_discovery_permission(route):
+    """
+    探索接口与推荐榜单保持一致，仅对具备发现权限或超级管理员账号放行。
+    """
+    check = _dependency_of(route.endpoint, "_")
+    assert check is not verify_token
+    token = TokenPayload(sub=7)
+    user = SimpleNamespace(is_active=True, is_superuser=False, permissions={})
+    service = SimpleNamespace(get_user_by_id=lambda user_id: user)
+
+    for permissions, allowed in (
+        ({"discovery": True, "features": {"discovery.explore": True, "discovery.recommend": False}}, True),
+        ({"discovery": True, "features": {"discovery.explore": False, "discovery.recommend": True}}, True),
+        ({"discovery": True, "features": {"discovery.recommend": False, "discovery.explore": False}}, False),
+        ({"library": True}, False),
+        ({"search": True}, False),
+        ({"subscribe": True}, False),
+        ({"manage": True}, False),
+        ({}, False),
+    ):
+        user.permissions = permissions
+        if allowed:
+            assert check(token, service) is token
+        else:
+            with pytest.raises(HTTPException) as denied:
+                check(token, service)
+            assert denied.value.status_code == 403
+
+    user.is_superuser = True
+    assert check(token, service) is token
+
+
+@pytest.mark.parametrize(
+    ("module_name", "route"),
+    [
+        ("anilist", route)
+        for route in anilist_endpoint.router.routes
+    ] + [
+        ("douban", route)
+        for route in douban_endpoint.router.routes
+    ] + [
+        ("bangumi", route)
+        for route in bangumi_endpoint.router.routes
+    ] + [
+        ("tmdb", route)
+        for route in tmdb_endpoint.router.routes
+        if not route.path.startswith("/cache")
+    ],
+    ids=lambda item: item if isinstance(item, str) else item.path,
+)
+def test_media_source_endpoints_reject_library_only_accounts(module_name, route):
+    """
+    AniList、豆瓣、Bangumi 与 TMDB 榜单和资料接口必须校验对应操作权限，仅媒体库权限不得访问。
+    """
+    check = _dependency_of(route.endpoint, "_")
+    assert check is not verify_token
+    token = TokenPayload(sub=7)
+    user = SimpleNamespace(is_active=True, is_superuser=False, permissions={})
+    service = SimpleNamespace(get_user_by_id=lambda user_id: user)
+
+    is_discover_feed = module_name == "anilist" and route.path in {
+        "/trending",
+        "/popular-this-season",
+        "/discover",
+    }
+    is_tmdb_seasons = module_name == "tmdb" and route.path == "/seasons/{tmdbid}"
+    is_episode_schedule = module_name == "tmdb" and route.path == "/{tmdbid}/{season}"
+    is_person_credits = route.path == "/person/credits/{person_id}"
+
+    cases = (
+        ({"library": True}, False),
+        ({}, False),
+        ({"discovery": True}, True),
+        (
+            {"discovery": True, "features": {"discovery.recommend": False, "discovery.explore": False}},
+            not is_discover_feed,
+        ),
+        ({"search": True}, not is_discover_feed and not is_episode_schedule),
+        ({"subscribe": True}, not is_discover_feed),
+        ({"manage": True}, is_tmdb_seasons),
+    )
+    for permissions, allowed in cases:
+        user.permissions = permissions
+        if allowed:
+            assert check(token, service) is token
+        else:
+            with pytest.raises(HTTPException) as denied:
+                check(token, service)
+            assert denied.value.status_code == 403
+
+    if is_person_credits:
+        channel_token = TokenPayload(
+            sub=None,
+            agent_authorization_id="auth-1",
+            agent_operation="media.person.credits",
+        )
+        assert check(channel_token, service) is channel_token
+
+    user.is_superuser = True
+    assert check(token, service) is token
+
+
+def test_library_only_user_is_blocked_from_discover_and_source_http_routes(monkeypatch):
+    """
+    仅具备媒体库权限的普通账号调用探索与外部资料 HTTP 路由应在进入业务链前返回 403。
+    """
+    app = FastAPI()
+    for module in (discover_endpoint, anilist_endpoint, douban_endpoint, bangumi_endpoint, tmdb_endpoint):
+        app.include_router(module.router, prefix="/" + module.__name__.split(".")[-1])
+
+    library_only_user = SimpleNamespace(
+        id=9,
+        name="library-viewer",
+        is_active=True,
+        is_superuser=False,
+        permissions={
+            "library": True,
+            "discovery": False,
+            "search": False,
+            "subscribe": False,
+            "manage": False,
+            "agent": False,
+        },
+    )
+    app.dependency_overrides[verify_token] = lambda: TokenPayload(sub=library_only_user.id)
+    app.dependency_overrides[auth.get_auth_service] = lambda: SimpleNamespace(
+        get_user_by_id=lambda _id: library_only_user
+    )
+
+    tmdb_chain = Mock()
+    anilist_chain = Mock()
+    douban_chain = Mock()
+    bangumi_chain = Mock()
+    monkeypatch.setattr(discover_endpoint, "TmdbChain", tmdb_chain)
+    monkeypatch.setattr(anilist_endpoint, "AniListChain", anilist_chain)
+    monkeypatch.setattr(douban_endpoint, "DoubanChain", douban_chain)
+    monkeypatch.setattr(bangumi_endpoint, "BangumiChain", bangumi_chain)
+    monkeypatch.setattr(tmdb_endpoint, "TmdbChain", tmdb_chain)
+
+    with TestClient(app) as client:
+        for path in (
+            "/discover/source",
+            "/discover/tmdb_tvs?page=1",
+            "/discover/tmdb_movies?page=1",
+            "/discover/douban_movies?page=1",
+            "/discover/douban_tvs?page=1",
+            "/discover/bangumi?page=1",
+            "/anilist/trending?page=1&count=5",
+            "/anilist/popular-this-season?page=1&count=5",
+            "/anilist/discover?page=1&count=5",
+            "/douban/movie_hot?page=1&count=5",
+            "/bangumi/123",
+            "/tmdb/credits/100/movie",
+            "/tmdb/seasons/100",
+        ):
+            response = client.get(path)
+            assert response.status_code == 403, path
+
+    tmdb_chain.assert_not_called()
+    anilist_chain.assert_not_called()
+    douban_chain.assert_not_called()
+    bangumi_chain.assert_not_called()
 
 
 def _build_json_request(body: bytes) -> Request:

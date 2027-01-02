@@ -226,3 +226,32 @@ def test_bangumi_cache_token_includes_image_proxy() -> None:
     finally:
         official.close()
         mirrored.close()
+
+
+def test_bangumi_non_200_response_logs_warning_and_returns_none(monkeypatch) -> None:
+    """
+    上游返回非 200 状态码时应记录告警日志并安全返回 None。
+    """
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        "app.modules.bangumi.bangumi.logger.warning",
+        warnings.append,
+    )
+    response = MagicMock(status_code=400, text="Bad Request")
+    response.json.return_value = {
+        "title": "Bad Request",
+        "description": "unknown sort: heat",
+    }
+    api = BangumiApi(base_url="", image_domain="")
+    api._req.get_res = MagicMock(return_value=response)
+
+    try:
+        result = api.discover(type=2, sort="heat", limit=30, offset=0)
+    finally:
+        api.clear_cache()
+        api.close()
+
+    assert result is None
+    assert len(warnings) == 1
+    assert "400" in warnings[0]
+    assert "unknown sort: heat" in warnings[0]

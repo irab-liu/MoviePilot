@@ -217,18 +217,52 @@ class BangumiApi:
 
     def _decode_response(self, response: Any, key: Optional[str]) -> Any:
         """
-        解析 HTTP 响应，并把格式错误统一映射为空结果。
+        解析 HTTP 响应，记录非 200 错误响应并把格式错误统一映射为空结果。
+
+        :param response: HTTP 客户端返回的原始响应对象
+        :param key: 需要从 JSON 映射中提取的字段名，None 表示保留完整载荷
+        :return: 解码并归一化图片地址后的结果；失败或非 200 时返回 None
         """
         if response is None:
             return None
+        if response.status_code != 200:
+            detail = self._extract_error_detail(response)
+            suffix = f"：{detail}" if detail else ""
+            logger.warning(f"Bangumi 接口请求失败，状态码：{response.status_code}{suffix}")
+            return None
         try:
-            payload = response.json() if response.status_code == 200 else None
+            payload = response.json()
         except (TypeError, ValueError) as err:
             logger.warning(f"Bangumi 响应解析失败：{str(err)}")
             return None
         return self._normalize_images(
             self._project_response(response.status_code, payload, key)
         )
+
+    @staticmethod
+    def _extract_error_detail(response: Any) -> str:
+        """
+        提取上游非 200 响应的简短错误说明，便于排查参数或代理异常。
+
+        :param response: HTTP 响应对象
+        :return: 截断后的错误摘要；无可用信息时返回空字符串
+        """
+        detail = ""
+        try:
+            error_payload = response.json()
+            if isinstance(error_payload, dict):
+                detail = str(
+                    error_payload.get("description")
+                    or error_payload.get("title")
+                    or ""
+                ).strip()
+        except (TypeError, ValueError):
+            detail = ""
+        if not detail:
+            raw_text = getattr(response, "text", None)
+            if isinstance(raw_text, str):
+                detail = raw_text.strip()
+        return detail[:200]
 
     def _normalize_images(self, payload: Any) -> Any:
         """

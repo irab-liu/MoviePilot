@@ -6,7 +6,7 @@ from typing import Annotated, Optional
 
 from fastapi import Depends, Query
 
-from app.adapters.web.security.access import verify_token
+from app.api.dependencies.auth import require_operation_token
 from app.api.response import ResponseAPIRouter
 from app.chain.anilist import AniListChain
 from app.domain.context import MediaInfo
@@ -38,7 +38,7 @@ def _serialize_medias(medias: list[MediaInfo]) -> list[_SchemaMediaInfo]:
 async def anilist_trending(
     page: PageParam = 1,
     count: CountParam = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> list[_SchemaMediaInfo]:
     """
     查询 AniList 当前趋势榜单。
@@ -55,7 +55,7 @@ async def anilist_trending(
 async def anilist_popular_this_season(
     page: PageParam = 1,
     count: CountParam = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> list[_SchemaMediaInfo]:
     """
     查询 AniList 本季热门榜单。
@@ -80,7 +80,7 @@ async def anilist_discover(
     status: Optional[str] = None,
     country: Optional[str] = None,
     sort: Optional[str] = None,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("recommendation.browse")),
 ) -> list[_SchemaMediaInfo]:
     """
     按标题、类型、风格、季度、年份、状态、地区和排序探索 AniList 动画
@@ -109,7 +109,7 @@ async def anilist_credits(
     anilist_id: int,
     page: PageParam = 1,
     count: CountParam = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> list[_SchemaMediaPerson]:
     """
     查询 AniList 动画的日语配音演员
@@ -128,7 +128,7 @@ async def anilist_recommendations(
     anilist_id: int,
     page: PageParam = 1,
     count: CountParam = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> list[_SchemaMediaInfo]:
     """
     查询 AniList 动画相关推荐
@@ -146,7 +146,7 @@ async def anilist_recommendations(
 )
 async def anilist_person(
     person_id: int,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Optional[_SchemaMediaPerson]:
     """
     根据 AniList 人物 ID 查询详情
@@ -163,7 +163,7 @@ async def anilist_person_credits(
     person_id: int,
     page: PageParam = 1,
     count: CountParam = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.person.credits")),
 ) -> list[_SchemaMediaInfo]:
     """
     查询 AniList 人物参与的动画作品
@@ -181,7 +181,7 @@ async def anilist_person_credits(
 )
 async def anilist_info(
     anilist_id: int,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> _SchemaMediaInfo:
     """
     根据 AniList 媒体 ID 查询动画详情

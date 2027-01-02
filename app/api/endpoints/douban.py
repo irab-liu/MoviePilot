@@ -7,7 +7,7 @@ from typing import Any, List, Optional, Sequence
 
 from fastapi import Depends, HTTPException
 
-from app.adapters.web.security.access import verify_token
+from app.api.dependencies.auth import require_operation_token
 from app.api.response import (
     CompatibleCountParam,
     CompatiblePageParam,
@@ -59,7 +59,8 @@ _TMDB_TO_DOUBAN_TIMEOUT_SECONDS = 5.0
     "/person/{person_id}", summary="人物详情", response_model=_SchemaMediaPerson
 )
 async def douban_person(
-    person_id: int, _: _SchemaTokenPayload = Depends(verify_token)
+    person_id: int,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据人物ID查询人物详情
@@ -75,7 +76,7 @@ async def douban_person(
 async def douban_person_credits(
     person_id: int,
     page: Optional[int] = 1,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.person.credits")),
 ) -> Any:
     """
     根据人物ID查询人物参演作品
@@ -92,7 +93,9 @@ async def douban_person_credits(
     response_model=List[_SchemaMediaPerson],
 )
 async def douban_credits(
-    doubanid: str, type_name: str, _: _SchemaTokenPayload = Depends(verify_token),
+    doubanid: str,
+    type_name: str,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
     page: CompatiblePageParam = None,
     count: CompatibleCountParam = None,
 ) -> Any:
@@ -117,7 +120,7 @@ async def douban_recommend(
     type_name: str,
     page: int = 1,
     count: int = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据豆瓣ID查询推荐电影/电视剧，type_name: 电影/movie、电视剧/tv
@@ -144,7 +147,7 @@ async def douban_interests(
     type_name: str,
     start: int = 0,
     count: int = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据豆瓣ID查询短评，type_name: 电影/movie、电视剧/tv
@@ -167,7 +170,7 @@ async def douban_reviews(
     type_name: str,
     start: int = 0,
     count: int = 20,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据豆瓣ID查询影评，type_name: 电影/movie、电视剧/tv
@@ -188,7 +191,7 @@ async def douban_reviews(
 async def douban_match_by_tmdb(
     tmdbid: str,
     type_name: str,
-    _: _SchemaTokenPayload = Depends(verify_token),
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据 TMDB 影视 ID 反查对应的豆瓣条目 ID。
@@ -223,7 +226,8 @@ async def douban_match_by_tmdb(
 
 @router.get("/{doubanid}", summary="查询豆瓣详情", response_model=_SchemaMediaInfo)
 async def douban_info(
-    doubanid: str, _: _SchemaTokenPayload = Depends(verify_token)
+    doubanid: str,
+    _: _SchemaTokenPayload = Depends(require_operation_token("media.detail")),
 ) -> Any:
     """
     根据豆瓣ID查询豆瓣媒体信息
